@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ucapin</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Ubah teks jadi suara dengan banyak pilihan pembicara. Buat, putar, geser, dan unduh audio langsung di browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+  /* Tata letak: satu kolom sempit seperti editor dialog. Tiap blok teks punya pembicara sendiri, hasil audio muncul di bawahnya. */
+  :root {
+    --bg: #f1f4f7;
+    --surface: #ffffff;
+    --fg: #14202b;
+    --muted: #596a79;
+    --line: #d6dee6;
+    --accent: #0b7a85;
+    --accent-fg: #ffffff;
+    --accent-soft: #dcf0f2;
+    --danger: #b3321f;
+    --wave: #b9c5cf;
+    --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e151b; --surface: #16202a; --fg: #e8eef3; --muted: #94a4b2;
+      --line: #263644; --accent: #46c3cb; --accent-fg: #052428; --accent-soft: #12343a;
+      --danger: #ff8d7a; --wave: #3a4d5c; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e151b; --surface: #16202a; --fg: #e8eef3; --muted: #94a4b2;
+    --line: #263644; --accent: #46c3cb; --accent-fg: #052428; --accent-soft: #12343a;
+    --danger: #ff8d7a; --wave: #3a4d5c; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font-family: var(--font-body); font-size: 16px; line-height: 1.55;
+    padding-block: 32px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 820px; margin: 0 auto; display: grid; gap: 18px; }
+  h1 { font-family: var(--font-display); font-size: 2rem; line-height: 1.1; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-family: var(--font-display); font-size: 1.1rem; margin: 0; }
+  header p { margin: 0; color: var(--muted); max-width: 60ch; }
+  label, .label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .field { display: grid; gap: 6px; min-width: 0; }
+  select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; min-width: 0; }
+  .toolbar .grow { flex: 1 1 220px; min-width: 0; }
+  .status { flex-basis: 100%; min-height: 1.4em; font-size: 0.9rem; color: var(--muted); }
+  .status.err { color: var(--danger); }
+
+  .btn { font: inherit; font-weight: 600; border-radius: 8px; padding: 10px 16px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .blocks { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 18px 4px; }
+  .block { padding-top: 14px; display: grid; gap: 10px; min-width: 0; }
+  .block-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .chip-wrap { position: relative; min-width: 0; max-width: calc(100% - 44px); }
+  .chip { display: flex; align-items: center; gap: 8px; max-width: 100%; font: inherit; font-size: 0.92rem; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px 6px 6px; cursor: pointer; }
+  .chip span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .avatar { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.72rem; font-weight: 700; color: #fff; font-family: var(--font-display); }
+  .x { flex: none; width: 34px; height: 34px; border: 0; background: none; color: var(--muted); border-radius: 8px; cursor: pointer; display: grid; place-items: center; }
+  .x:hover:not(:disabled) { background: var(--bg); color: var(--fg); }
+  .x:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  .menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(380px, calc(100vw - 32px)); max-height: min(60vh, 440px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.18); padding: 6px; }
+  .menu-group { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 10px 8px 4px; }
+  .menu-item { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; font: inherit; color: var(--fg); background: none; border: 0; border-radius: 8px; padding: 7px 8px; cursor: pointer; }
+  .menu-item:hover, .menu-item:focus-visible { background: var(--bg); }
+  .menu-item[aria-selected="true"] { background: var(--accent-soft); }
+  .menu-item .avatar { width: 28px; height: 28px; }
+  .mi-text { display: grid; min-width: 0; }
+  .mi-text span { font-size: 0.82rem; color: var(--muted); }
+
+  textarea.say { width: 100%; resize: none; overflow: hidden; min-height: 56px; border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 1.02rem; padding: 4px 2px; }
+  textarea.say:focus-visible { outline: none; }
+  textarea.say::placeholder { color: var(--muted); }
+  .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  details.adj { flex: 1 1 100%; order: 3; }
+  details.adj summary { cursor: pointer; font-size: 0.88rem; color: var(--muted); width: fit-content; }
+  .adj-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding-top: 10px; }
+  @media (max-width: 560px) { .adj-grid { grid-template-columns: 1fr; } }
+  .adj-grid input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .val { margin-left: 6px; text-transform: none; letter-spacing: 0; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .busy-note { font-size: 0.88rem; color: var(--muted); }
+
+  .versions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 8px; }
+  .versions:empty { display: none; }
+  @media (max-width: 640px) { .versions { grid-template-columns: minmax(0, 1fr); } }
+
+  .adder { display: flex; align-items: center; gap: 12px; padding-block: 12px 6px; }
+  .adder::before, .adder::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .adder button { font: inherit; font-size: 0.92rem; font-weight: 500; color: var(--fg); background: none; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+  .adder button:hover { background: var(--bg); }
+
+  .card { position: relative; border: 1px solid var(--line); border-radius: 14px; padding: 16px 12px 10px; display: grid; gap: 6px; min-width: 0; background: var(--surface); }
+  .legend { position: absolute; top: -10px; left: 14px; background: var(--surface); padding: 0 6px; font-size: 0.8rem; color: var(--muted); }
+  .player { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .play { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--fg); color: var(--bg); display: grid; place-items: center; cursor: pointer; }
+  .wave { flex: 1 1 auto; min-width: 0; height: 40px; display: flex; align-items: center; gap: 2px; cursor: pointer; touch-action: none; border-radius: 6px; }
+  .wave i { flex: 1 1 0; min-width: 1px; background: var(--wave); border-radius: 2px; }
+  .wave i.on { background: var(--fg); }
+  .tools { display: flex; align-items: center; gap: 2px; justify-content: space-between; padding-left: 48px; }
+  .time { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tool-group { display: flex; align-items: center; gap: 2px; }
+  .ib { min-width: 32px; height: 30px; padding: 0 6px; border: 0; background: none; color: var(--muted); border-radius: 8px; cursor: pointer; display: inline-grid; place-items: center; font: inherit; font-size: 0.78rem; font-weight: 600; text-decoration: none; }
+  .ib:hover { background: var(--bg); color: var(--fg); }
+
+  .combined { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px 18px; display: grid; gap: 14px; }
+  .combined p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+  footer { color: var(--muted); font-size: 0.82rem; }
+  @media (prefers-reduced-motion: no-preference) { .play { transition: transform 0.1s; } .play:active { transform: scale(0.94); } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Ucapin</h1>
+    <p>Tulis percakapan, pilih pembicara untuk tiap bagian, lalu buat audionya. Hasilnya bisa diputar, digeser maju mundur, dan diunduh sebagai file WAV. Semua diproses di browser kamu.</p>
+  </header>
+
+  <section class="toolbar" aria-label="Pengaturan umum">
+    <div class="field">
+      <label for="lang">Bahasa</label>
+      <select id="lang"></select>
+    </div>
+    <div class="grow"></div>
+    <button class="btn primary" id="gen-all" type="button" disabled>Buat semua dan gabungkan</button>
+    <div class="status" id="status" role="status" aria-live="polite">Menyiapkan mesin suara...</div>
+  </section>
+
+  <section class="blocks" id="blocks" aria-label="Daftar bagian teks"></section>
+
+  <section class="combined" id="combined-wrap" hidden>
+    <h2>Hasil gabungan</h2>
+    <p>Semua bagian di atas disatukan berurutan dengan jeda singkat di antaranya.</p>
+    <div class="versions" id="combined"></div>
+  </section>
+
+  <footer>Suara dibuat oleh eSpeak NG (GPL-3.0) yang berjalan sepenuhnya di browser. Kualitasnya jelas terdengar sintetis, tetapi gratis, offline, dan hasilnya bisa diunduh.</footer>
+</main>
+
+<script type="module">
+import init from "./espeak/espeak-ng.js";
+
+/* ---------- Katalog ---------- */
+const LANGS = [
+  ["id", "Indonesia"], ["ms", "Melayu"], ["en-us", "English (US)"], ["en", "English (UK)"],
+  ["es", "Spanyol"], ["fr", "Prancis"], ["de", "Jerman"], ["pt", "Portugis"], ["it", "Italia"],
+  ["nl", "Belanda"], ["tr", "Turki"], ["ar", "Arab"], ["ja", "Jepang"], ["ko", "Korea"], ["hi", "Hindi"]
+];
+
+// v = varian eSpeak, pitch 0-99, wpm = kata per menit
+const SPEAKERS = [
+  { id: "sari",   name: "Sari",         group: "Cewek",      desc: "Jernih dan ramah",       v: "f2",      pitch: 52, wpm: 165, hue: 340 },
+  { id: "dewi",   name: "Dewi",         group: "Cewek",      desc: "Lembut dan pelan",       v: "f3",      pitch: 48, wpm: 150, hue: 322 },
+  { id: "putri",  name: "Putri",        group: "Cewek",      desc: "Ceria dan cepat",        v: "f1",      pitch: 56, wpm: 185, hue: 355 },
+  { id: "ayu",    name: "Ayu",          group: "Cewek",      desc: "Tenang dan rendah",      v: "f4",      pitch: 44, wpm: 150, hue: 305 },
+  { id: "maya",   name: "Maya",         group: "Cewek",      desc: "Tegas dan jelas",        v: "f5",      pitch: 50, wpm: 170, hue: 18 },
+  { id: "linda",  name: "Linda",        group: "Cewek",      desc: "Hangat dan tinggi",      v: "linda",   pitch: 50, wpm: 165, hue: 335 },
+  { id: "annie",  name: "Annie",        group: "Cewek",      desc: "Renyah dan cerah",       v: "Annie",   pitch: 52, wpm: 170, hue: 350 },
+  { id: "budi",   name: "Budi",         group: "Cowok",      desc: "Santai dan netral",      v: "m1",      pitch: 50, wpm: 165, hue: 214 },
+  { id: "rangga", name: "Rangga",       group: "Cowok",      desc: "Dalam dan tegas",        v: "m3",      pitch: 40, wpm: 150, hue: 226 },
+  { id: "doni",   name: "Doni",         group: "Cowok",      desc: "Lugas dan cepat",        v: "m2",      pitch: 54, wpm: 180, hue: 200 },
+  { id: "eko",    name: "Eko",          group: "Cowok",      desc: "Ramah dan sedang",       v: "m4",      pitch: 48, wpm: 160, hue: 236 },
+  { id: "bayu",   name: "Bayu",         group: "Cowok",      desc: "Jernih dan muda",        v: "m5",      pitch: 56, wpm: 170, hue: 190 },
+  { id: "joko",   name: "Joko",         group: "Cowok",      desc: "Pelan dan berat",        v: "m7",      pitch: 42, wpm: 140, hue: 245 },
+  { id: "agus",   name: "Agus",         group: "Cowok",      desc: "Sangat berat",           v: "m8",      pitch: 44, wpm: 150, hue: 258 },
+  { id: "andy",   name: "Andy",         group: "Cowok",      desc: "Datar dan tenang",       v: "Andy",    pitch: 50, wpm: 160, hue: 205 },
+  { id: "kakek",  name: "Kakek Harjo",  group: "Orang tua",  desc: "Berat dan lambat",       v: "grandpa", pitch: 38, wpm: 125, hue: 30 },
+  { id: "nenek",  name: "Nenek Wati",   group: "Orang tua",  desc: "Tinggi dan pelan",       v: "grandma", pitch: 44, wpm: 125, hue: 38 },
+  { id: "dina",   name: "Dina",         group: "Anak kecil", desc: "Anak perempuan, ceria",  v: "f2",      pitch: 90, wpm: 190, hue: 150 },
+  { id: "bocil",  name: "Bocil",        group: "Anak kecil", desc: "Sangat tinggi, cepat",   v: "f1",      pitch: 95, wpm: 205, hue: 165 },
+  { id: "aldi",   name: "Aldi",         group: "Anak kecil", desc: "Anak laki-laki",         v: "m1",      pitch: 85, wpm: 195, hue: 135 },
+  { id: "alicia", name: "Alicia",       group: "Anak kecil", desc: "Manis dan cerah",        v: "Alicia",  pitch: 55, wpm: 175, hue: 178 },
+  { id: "robot",  name: "Robot",        group: "Efek",       desc: "Suara mesin",            v: "robosoft2", pitch: 50, wpm: 150, hue: 270 },
+  { id: "bisik",  name: "Bisik",        group: "Efek",       desc: "Berbisik",               v: "whisper", pitch: 50, wpm: 150, hue: 282 },
+  { id: "kodok",  name: "Kodok",        group: "Efek",       desc: "Serak dan lucu",         v: "croak",   pitch: 45, wpm: 150, hue: 95 },
+  { id: "klatt",  name: "Sintetis",     group: "Efek",       desc: "Gaya sintesis klasik",   v: "klatt3",  pitch: 50, wpm: 160, hue: 250 }
+];
+const MAIN = ["sari", "budi", "dewi", "rangga", "kakek", "dina"];
+const byId = (id) => SPEAKERS.find((s) => s.id === id) || SPEAKERS[0];
+
+const DEFAULT_BLOCKS = [
+  { speaker: "sari", text: "Halo Budi, kamu sudah dengar kabar baiknya hari ini?" },
+  { speaker: "budi", text: "Belum, Sari. Ada apa? Ceritakan dong." },
+  { speaker: "kakek", text: "Zaman dulu, mana ada alat sebaik ini. Sekarang cukup mengetik, suaranya langsung jadi." }
+];
+
+/* ---------- Util ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, "");
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  kids.flat().forEach((c) => { if (c != null) e.append(c.nodeType ? c : document.createTextNode(c)); });
+  return e;
+}
+const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+const fmt = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const ICON = {
+  play: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>',
+  pause: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor"/></svg>',
+  down: '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.5v9M5.5 8.5 9 12l3.5-3.5M3 14.5h12"/></svg>',
+  x: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>',
+  plus: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>'
+};
+function avatar(sp) {
+  return el("span", { class: "avatar", style: `background:hsl(${sp.hue} 48% 40%)`, "aria-hidden": "true", text: sp.name.replace(/^(Kakek|Nenek)\s+/, "").charAt(0) });
+}
+
+/* ---------- Mesin suara ---------- */
+const statusEl = $("#status"), genAll = $("#gen-all"), langSel = $("#lang");
+function setStatus(msg, err) { statusEl.textContent = msg || ""; statusEl.className = "status" + (err ? " err" : ""); }
+LANGS.forEach(([v, n]) => langSel.append(el("option", { value: v, text: n })));
+
+let engine = null, sampleRate = 22050;
+try {
+  const mod = await init();
+  engine = new mod.eSpeakNGWorker();
+  sampleRate = engine.get_samplerate();
+  setStatus("Siap. Tulis teks, pilih pembicara, lalu tekan Buat suara.");
+} catch (e) {
+  console.error(e);
+  setStatus("Mesin suara gagal dimuat. Buka halaman ini lewat GitHub Pages atau server lokal, bukan langsung dari file.", true);
+}
+
+function synth(sp, wpm, pitch, lang, text) {
+  engine.set_voice(lang + "+" + sp.v, "");
+  engine.set_rate(Number(wpm));
+  engine.set_pitch(Number(pitch));
+  const chunks = [];
+  engine.synthesize(text, (audio) => { if (audio && audio.length) chunks.push(audio); return 0; });
+  let n = 0; chunks.forEach((c) => (n += c.length));
+  const all = new Int16Array(n); let o = 0;
+  chunks.forEach((c) => { all.set(c, o); o += c.length; });
+  return all;
+}
+function toWav(samples, sr) {
+  const buf = new ArrayBuffer(44 + samples.length * 2), v = new DataView(buf);
+  const str = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + samples.length * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, samples.length * 2, true);
+  new Int16Array(buf, 44).set(samples);
+  return new Blob([buf], { type: "audio/wav" });
+}
+function peaksOf(samples, bins) {
+  const out = new Array(bins).fill(0), size = Math.max(1, Math.floor(samples.length / bins));
+  let max = 1;
+  for (let b = 0; b < bins; b++) {
+    let m = 0;
+    for (let i = b * size, end = Math.min(samples.length, i + size); i < end; i++) { const a = Math.abs(samples[i]); if (a > m) m = a; }
+    out[b] = m; if (m > max) max = m;
+  }
+  return out.map((m) => m / max);
+}
+function makeVersion(samples) {
+  const blob = toWav(samples, sampleRate);
+  return { samples, blob, url: URL.createObjectURL(blob), duration: samples.length / sampleRate, peaks: peaksOf(samples, 72) };
+}
+
+/* ---------- Kartu audio ---------- */
+let currentAudio = null;
+function makeCard(label, ver, filename, onRemove) {
+  const audio = new Audio(); audio.preload = "auto"; audio.src = ver.url;
+  const playBtn = el("button", { class: "play", type: "button", "aria-label": "Putar" }); playBtn.innerHTML = ICON.play;
+  const wave = el("div", { class: "wave", role: "slider", tabindex: "0", "aria-label": "Posisi audio", "aria-valuemin": "0", "aria-valuemax": String(Math.round(ver.duration)), "aria-valuenow": "0" });
+  ver.peaks.forEach((p) => wave.append(el("i", { style: `height:${Math.round(8 + p * 92)}%` })));
+  const bars = [...wave.children];
+  const time = el("span", { class: "time", text: "0:00 / " + fmt(ver.duration) });
+  const back = el("button", { class: "ib", type: "button", title: "Mundur 5 detik", "aria-label": "Mundur 5 detik", text: "-5" });
+  const fwd = el("button", { class: "ib", type: "button", title: "Maju 5 detik", "aria-label": "Maju 5 detik", text: "+5" });
+  const dl = el("a", { class: "ib", href: ver.url, download: filename, title: "Unduh WAV", "aria-label": "Unduh audio" }); dl.innerHTML = ICON.down;
+  const rm = el("button", { class: "ib", type: "button", title: "Hapus versi ini", "aria-label": "Hapus versi ini" }); rm.innerHTML = ICON.x;
+
+  let raf = 0, dragging = false;
+  const paint = () => {
+    const t = audio.currentTime, frac = ver.duration ? Math.min(1, t / ver.duration) : 0;
+    const upto = Math.round(frac * bars.length);
+    bars.forEach((b, i) => b.classList.toggle("on", i < upto));
+    time.textContent = fmt(t) + " / " + fmt(ver.duration);
+    wave.setAttribute("aria-valuenow", String(Math.round(t)));
+  };
+  const loop = () => { paint(); if (!audio.paused) raf = requestAnimationFrame(loop); };
+  const seek = (sec) => { audio.currentTime = Math.max(0, Math.min(ver.duration, sec)); paint(); };
+  const seekFromEvent = (e) => { const r = wave.getBoundingClientRect(); seek(((e.clientX - r.left) / r.width) * ver.duration); };
+
+  playBtn.addEventListener("click", () => {
+    if (audio.paused) {
+      if (currentAudio && currentAudio !== audio) currentAudio.pause();
+      currentAudio = audio;
+      if (audio.currentTime >= ver.duration - 0.05) audio.currentTime = 0;
+      audio.play().catch(() => {});
+    } else audio.pause();
+  });
+  audio.addEventListener("play", () => { playBtn.innerHTML = ICON.pause; playBtn.setAttribute("aria-label", "Jeda"); cancelAnimationFrame(raf); loop(); });
+  audio.addEventListener("pause", () => { playBtn.innerHTML = ICON.play; playBtn.setAttribute("aria-label", "Putar"); paint(); });
+  audio.addEventListener("ended", () => { audio.currentTime = 0; paint(); });
+  wave.addEventListener("pointerdown", (e) => { wave.setPointerCapture(e.pointerId); dragging = true; seekFromEvent(e); });
+  wave.addEventListener("pointermove", (e) => { if (dragging) seekFromEvent(e); });
+  wave.addEventListener("pointerup", () => { dragging = false; });
+  wave.addEventListener("pointercancel", () => { dragging = false; });
+  wave.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") { e.preventDefault(); seek(audio.currentTime + 5); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); seek(audio.currentTime - 5); }
+    else if (e.key === " ") { e.preventDefault(); playBtn.click(); }
+  });
+  back.addEventListener("click", () => seek(audio.currentTime - 5));
+  fwd.addEventListener("click", () => seek(audio.currentTime + 5));
+
+  const card = el("div", { class: "card" },
+    el("span", { class: "legend", text: label }),
+    el("div", { class: "player" }, playBtn, wave),
+    el("div", { class: "tools" }, time, el("div", { class: "tool-group" }, back, fwd, dl, rm)));
+  const dispose = () => { audio.pause(); cancelAnimationFrame(raf); if (currentAudio === audio) currentAudio = null; URL.revokeObjectURL(ver.url); card.remove(); };
+  rm.addEventListener("click", () => { dispose(); if (onRemove) onRemove(); });
+  card.dispose = dispose;
+  return card;
+}
+
+/* ---------- Blok teks ---------- */
+const blocksEl = $("#blocks");
+const blocks = [];
+let uid = 0;
+const MAX_VERSIONS = 6;
+
+let loading = true;
+function saveState() {
+  if (loading) return;
+  try {
+    localStorage.setItem("ucapin", JSON.stringify({
+      lang: langSel.value,
+      blocks: blocks.map((b) => ({ speaker: b.speaker, text: b.text, wpm: b.wpm, pitch: b.pitch }))
+    }));
+  } catch (e) {}
+}
+function closeMenus() { document.querySelectorAll(".menu").forEach((m) => (m.hidden = true)); document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-expanded", "false")); }
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".chip-wrap")) closeMenus(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
+
+function createBlock(data) {
+  const sp0 = byId(data.speaker);
+  const b = { id: ++uid, speaker: sp0.id, text: data.text || "", wpm: data.wpm || sp0.wpm, pitch: data.pitch ?? sp0.pitch, versions: [], count: 0, busy: false };
+
+  const chipText = el("span", { class: "t" });
+  let chipAvatar = el("span");
+  const chip = el("button", { class: "chip", type: "button", "aria-haspopup": "listbox", "aria-expanded": "false" }, chipAvatar, chipText);
+  const menu = el("div", { class: "menu", role: "listbox", "aria-label": "Pilih pembicara", hidden: true });
+  let last = "";
+  SPEAKERS.forEach((sp) => {
+    if (sp.group !== last) { menu.append(el("div", { class: "menu-group", text: sp.group })); last = sp.group; }
+    menu.append(el("button", { class: "menu-item", type: "button", role: "option", "data-id": sp.id, onclick: () => { choose(sp.id); closeMenus(); chip.focus(); } },
+      avatar(sp), el("span", { class: "mi-text" }, el("b", { text: sp.name }), el("span", { text: sp.desc }))));
+  });
+  chip.addEventListener("click", () => {
+    const open = menu.hidden; closeMenus();
+    if (open) { menu.hidden = false; chip.setAttribute("aria-expanded", "true"); const sel = menu.querySelector('[aria-selected="true"]'); if (sel) sel.scrollIntoView({ block: "nearest" }); }
+  });
+
+  const rm = el("button", { class: "x", type: "button", title: "Hapus bagian ini", "aria-label": "Hapus bagian ini" }); rm.innerHTML = ICON.x;
+  const ta = el("textarea", { class: "say", id: "text-" + b.id, rows: "1", placeholder: "Ketik teks yang mau diucapkan pembicara ini...", "aria-label": "Teks bagian ini" });
+  ta.value = b.text;
+  const grow = () => { ta.style.height = "auto"; ta.style.height = Math.max(56, ta.scrollHeight) + "px"; };
+  ta.addEventListener("input", () => { b.text = ta.value; grow(); saveState(); });
+
+  const genBtn = el("button", { class: "btn primary", type: "button", text: "Buat suara" });
+  const note = el("span", { class: "busy-note" });
+  const wpmV = el("span", { class: "val" }), pitchV = el("span", { class: "val" });
+  const wpmIn = el("input", { type: "range", id: "wpm-" + b.id, min: "80", max: "320", step: "5" });
+  const pitchIn = el("input", { type: "range", id: "pitch-" + b.id, min: "0", max: "99", step: "1" });
+  const adj = el("details", { class: "adj" },
+    el("summary", { text: "Atur kecepatan dan nada" }),
+    el("div", { class: "adj-grid" },
+      el("div", { class: "field" }, el("label", { for: "wpm-" + b.id }, "Kecepatan", wpmV), wpmIn),
+      el("div", { class: "field" }, el("label", { for: "pitch-" + b.id }, "Nada", pitchV), pitchIn)));
+  const syncSliders = () => { wpmIn.value = b.wpm; pitchIn.value = b.pitch; wpmV.textContent = b.wpm + " kata/menit"; pitchV.textContent = String(b.pitch); };
+  wpmIn.addEventListener("input", () => { b.wpm = Number(wpmIn.value); syncSliders(); saveState(); });
+  pitchIn.addEventListener("input", () => { b.pitch = Number(pitchIn.value); syncSliders(); saveState(); });
+
+  const versionsEl = el("div", { class: "versions" });
+  const adder = el("div", { class: "adder" }, el("button", { type: "button", onclick: () => addAfter(b, true) }, el("span", { "aria-hidden": "true", html: false }), "Tambah suara"));
+  adder.querySelector("button span").innerHTML = ICON.plus;
+
+  function choose(id, keepSettings) {
+    const sp = byId(id); b.speaker = sp.id;
+    if (!keepSettings) { b.wpm = sp.wpm; b.pitch = sp.pitch; }
+    chipText.textContent = sp.name + " - " + sp.desc;
+    chipAvatar.replaceWith(chipAvatar = avatar(sp));
+    menu.querySelectorAll(".menu-item").forEach((m) => m.setAttribute("aria-selected", m.dataset.id === sp.id ? "true" : "false"));
+    syncSliders(); saveState();
+  }
+  b.choose = choose;
+  b.setBusy = (on, msg) => { b.busy = on; genBtn.disabled = on; note.textContent = msg || ""; rm.disabled = on || blocks.length < 2; };
+  b.refreshRemove = () => { rm.disabled = b.busy || blocks.length < 2; };
+
+  genBtn.addEventListener("click", () => generate(b));
+  rm.addEventListener("click", () => removeBlock(b));
+
+  b.addVersion = (samples) => {
+    const sp = byId(b.speaker), ver = makeVersion(samples); b.count++;
+    ver.n = b.count;
+    const idx = blocks.indexOf(b) + 1;
+    const filename = `ucapin-bagian-${idx}-${sp.id}-v${ver.n}.wav`;
+    const card = makeCard(`Versi ${ver.n} - ${sp.name}`, ver, filename, () => { b.versions = b.versions.filter((v) => v !== ver); });
+    ver.card = card; ver.speakerId = sp.id;
+    b.versions.push(ver); versionsEl.append(card);
+    while (b.versions.length > MAX_VERSIONS) { const old = b.versions.shift(); old.card.dispose(); }
+    return ver;
+  };
+
+  b.el = el("article", { class: "block" },
+    el("div", { class: "block-head" }, el("div", { class: "chip-wrap" }, chip, menu), rm),
+    ta, el("div", { class: "row-actions" }, genBtn, note, adj), versionsEl, adder);
+  choose(sp0.id, true);
+  requestAnimationFrame(grow);
+  b.grow = grow;
+  return b;
+}
+
+function addAfter(prev, focus) {
+  const i = prev ? blocks.indexOf(prev) : blocks.length - 1;
+  const pi = prev ? MAIN.indexOf(prev.speaker) : -1;
+  const nb = createBlock({ speaker: MAIN[(pi + 1) % MAIN.length], text: "" });
+  blocks.splice(i + 1, 0, nb);
+  if (prev) prev.el.after(nb.el); else blocksEl.append(nb.el);
+  blocks.forEach((x) => x.refreshRemove());
+  nb.grow(); saveState();
+  if (focus) nb.el.querySelector("textarea").focus();
+  return nb;
+}
+function removeBlock(b) {
+  if (blocks.length < 2) return;
+  b.versions.forEach((v) => v.card.dispose());
+  blocks.splice(blocks.indexOf(b), 1); b.el.remove();
+  blocks.forEach((x) => x.refreshRemove()); saveState();
+}
+
+/* ---------- Buat suara ---------- */
+async function generate(b, quiet) {
+  if (!engine) { setStatus("Mesin suara belum siap.", true); return null; }
+  const text = b.text.trim();
+  if (!text) { if (!quiet) setStatus("Tulis teks dulu di bagian ini.", true); return null; }
+  b.setBusy(true, "Membuat suara..."); await tick();
+  try {
+    const samples = synth(byId(b.speaker), b.wpm, b.pitch, langSel.value, text);
+    if (!samples.length) { setStatus("Teks ini tidak menghasilkan suara. Coba bahasa lain atau ubah teksnya.", true); return null; }
+    const ver = b.addVersion(samples);
+    if (!quiet) setStatus("Versi " + ver.n + " selesai dibuat.");
+    return ver;
+  } catch (e) {
+    console.error(e); setStatus("Gagal membuat suara: " + e.message, true); return null;
+  } finally { b.setBusy(false, ""); }
+}
+
+let combinedCard = null;
+genAll.addEventListener("click", async () => {
+  if (!engine) return;
+  const filled = blocks.filter((b) => b.text.trim());
+  if (!filled.length) { setStatus("Belum ada teks untuk digabungkan.", true); return; }
+  genAll.disabled = true;
+  const parts = [];
+  for (let i = 0; i < filled.length; i++) {
+    setStatus(`Membuat bagian ${i + 1} dari ${filled.length}...`);
+    const v = await generate(filled[i], true);
+    if (!v) { genAll.disabled = false; return; }
+    parts.push(v.samples);
+  }
+  const gap = new Int16Array(Math.round(sampleRate * 0.4));
+  const total = parts.reduce((n, p) => n + p.length, 0) + gap.length * (parts.length - 1);
+  const all = new Int16Array(total); let o = 0;
+  parts.forEach((p, i) => { all.set(p, o); o += p.length; if (i < parts.length - 1) o += gap.length; });
+  if (combinedCard) combinedCard.dispose();
+  combinedCard = makeCard("Gabungan semua bagian", makeVersion(all), "ucapin-gabungan.wav", () => { combinedCard = null; $("#combined-wrap").hidden = true; });
+  $("#combined").append(combinedCard); $("#combined-wrap").hidden = false;
+  setStatus("Selesai. Hasil gabungan ada di bagian bawah.");
+  genAll.disabled = false;
+  combinedCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
+/* ---------- Mulai ---------- */
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem("ucapin") || "null"); } catch (e) {}
+if (saved && saved.lang && LANGS.some((l) => l[0] === saved.lang)) langSel.value = saved.lang;
+langSel.addEventListener("change", saveState);
+const start = saved && Array.isArray(saved.blocks) && saved.blocks.length ? saved.blocks : DEFAULT_BLOCKS;
+start.forEach((d) => { const b = createBlock(d); blocks.push(b); blocksEl.append(b.el); });
+blocks.forEach((x) => x.refreshRemove());
+blocks.forEach((x) => x.grow());
+loading = false;
+saveState();
+genAll.disabled = !engine;
+if (!engine) blocks.forEach((b) => b.setBusy(true, ""));
+</script>
+</body>
+</html>
